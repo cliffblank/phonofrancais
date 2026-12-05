@@ -81,6 +81,20 @@
 
             <!-- Right Controls -->
             <div class="flex items-center gap-2 sm:gap-2.5">
+                <!-- Dialect / Voice Accent Toggle (fr-CA vs fr-FR) -->
+                <div class="inline-flex items-center rounded-xl bg-stone-200/75 p-0.5 text-xs font-semibold border border-stone-200/80" title="Switch between Canadian French (fr-CA) and Standard French (fr-FR) speech synthesis">
+                    <button id="btnAccentCA" onclick="setPreferredAccent('fr-CA')"
+                        class="px-2.5 py-1 rounded-lg bg-white text-indigo-700 shadow-2xs transition flex items-center gap-1">
+                        <span>🇨🇦</span>
+                        <span>fr-CA</span>
+                    </button>
+                    <button id="btnAccentFR" onclick="setPreferredAccent('fr-FR')"
+                        class="px-2.5 py-1 rounded-lg text-stone-600 hover:text-stone-900 transition flex items-center gap-1">
+                        <span>🇫🇷</span>
+                        <span>fr-FR</span>
+                    </button>
+                </div>
+
                 <!-- Filter Unmastered Toggle -->
                 <button id="btnFilterMastered" onclick="toggleUnmasteredFilter()"
                     class="px-3 py-1.5 rounded-xl text-xs font-medium border border-stone-200 bg-white text-stone-700 hover:bg-stone-50 transition flex items-center gap-1.5"
@@ -186,19 +200,35 @@
             </div>
 
             <!-- Audio Controls Bar -->
-            <div class="flex items-center justify-center gap-2.5 my-4 sm:my-5">
-                <button id="btnSpeakNormal" onclick="speakCurrentWord(1.0)"
-                    class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-semibold text-sm shadow-sm shadow-indigo-200 transition flex items-center gap-2">
-                    <i data-lucide="volume-2" class="w-4 h-4"></i>
-                    <span>Listen</span>
-                </button>
+            <div class="flex flex-col items-center gap-2 my-4 sm:my-5">
+                <div class="flex flex-wrap items-center justify-center gap-2.5">
+                    <button id="btnSpeakNormal" onclick="speakCurrentWord(1.0)"
+                        class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-semibold text-sm shadow-sm shadow-indigo-200 transition flex items-center gap-2">
+                        <i data-lucide="volume-2" class="w-4 h-4"></i>
+                        <span>Listen</span>
+                    </button>
 
-                <button id="btnSpeakSlow" onclick="speakCurrentWord(0.55)"
-                    class="px-4 py-2.5 rounded-2xl bg-stone-100 hover:bg-stone-200/80 active:scale-[0.98] text-stone-800 font-semibold text-sm transition flex items-center gap-1.5"
-                    title="Listen slowly (0.55x speed)">
-                    <i data-lucide="snail" class="w-4 h-4 text-stone-600"></i>
-                    <span>Slow</span>
-                </button>
+                    <button id="btnSpeakSlow" onclick="speakCurrentWord(0.35)"
+                        class="px-4 py-2.5 rounded-2xl bg-stone-100 hover:bg-stone-200/80 active:scale-[0.98] text-stone-800 font-semibold text-sm transition flex items-center gap-1.5 border border-stone-200/80"
+                        title="Listen extra slowly (0.35× speed — Shortcut: S)">
+                        <i data-lucide="snail" class="w-4 h-4 text-indigo-600"></i>
+                        <span>Slow</span>
+                        <span class="px-1.5 py-0.5 rounded-md bg-white text-indigo-700 font-mono text-[11px] font-bold border border-stone-200/80">0.35×</span>
+                    </button>
+
+                    <button id="btnSpeakSyllables" onclick="speakSyllableBySyllable()"
+                        class="px-3.5 py-2.5 rounded-2xl bg-stone-100 hover:bg-stone-200/80 active:scale-[0.98] text-stone-700 font-semibold text-xs sm:text-sm transition flex items-center gap-1.5 border border-stone-200/80"
+                        title="Pronounce each syllable clearly one after another">
+                        <i data-lucide="audio-lines" class="w-4 h-4 text-stone-600"></i>
+                        <span>By Syllable</span>
+                    </button>
+                </div>
+
+                <!-- Active Voice & Fallback Status Indicator -->
+                <div id="voiceStatusBanner" class="flex items-center gap-1.5 text-[11px] font-medium text-stone-500 mt-0.5">
+                    <span id="voiceStatusDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span id="voiceStatusText">Detecting French voices...</span>
+                </div>
             </div>
 
             <!-- Divider Label -->
@@ -316,7 +346,7 @@
                         <div><kbd class="px-1.5 py-0.5 bg-stone-100 border border-stone-300 rounded font-mono text-[10px]">Space</kbd> Listen</div>
                         <div><kbd class="px-1.5 py-0.5 bg-stone-100 border border-stone-300 rounded font-mono text-[10px]">← / →</kbd> Prev / Next</div>
                         <div><kbd class="px-1.5 py-0.5 bg-stone-100 border border-stone-300 rounded font-mono text-[10px]">R</kbd> Random</div>
-                        <div><kbd class="px-1.5 py-0.5 bg-stone-100 border border-stone-300 rounded font-mono text-[10px]">S</kbd> Slow Audio</div>
+                        <div><kbd class="px-1.5 py-0.5 bg-stone-100 border border-stone-300 rounded font-mono text-[10px]">S</kbd> Slow (0.35×)</div>
                     </div>
                 </div>
             </div>
@@ -438,627 +468,184 @@
     <!-- JavaScript Application Logic & French Grapheme-to-Phoneme Engine -->
     <script>
         // =========================================================================
-        // 1. CURATED DEFAULT FRENCH WORD LIST
+        // 4. WEB SPEECH API (CANADIAN & METROPOLITAN FRENCH AUDIO)
         // =========================================================================
-        const CURATED_WORDS = [
-            { word: "beaucoup", meaning: "a lot, much", category: "Vowel Digraphs", ipa: "/bo.ku/" },
-            { word: "bonjour", meaning: "hello, good day", category: "Nasal Vowels", ipa: "/bɔ̃.ʒuʁ/" },
-            { word: "croissant", meaning: "crescent / pastry", category: "Nasal & Digraphs", ipa: "/kʁwa.sɑ̃/" },
-            { word: "oiseau", meaning: "bird", category: "Multi-Vowel Digraphs", ipa: "/wa.zo/" },
-            { word: "château", meaning: "castle", category: "Digraphs & Silent Letters", ipa: "/ʃɑ.to/" },
-            { word: "montagne", meaning: "mountain", category: "Palatal 'gn' & Nasal", ipa: "/mɔ̃.taɲ/" },
-            { word: "famille", meaning: "family", category: "Liquid 'ill' Sound", ipa: "/fa.mij/" },
-            { word: "aujourd'hui", meaning: "today", category: "Complex Digraphs", ipa: "/o.ʒuʁ.dɥi/" },
-            { word: "maintenant", meaning: "now", category: "Nasal Vowels", ipa: "/mɛ̃t.nɑ̃/" },
-            { word: "champignon", meaning: "mushroom", category: "Nasal & 'ch' / 'gn'", ipa: "/ʃɑ̃.pi.ɲɔ̃/" },
-            { word: "pourquoi", meaning: "why", category: "Digraphs 'ou', 'qu', 'oi'", ipa: "/puʁ.kwa/" },
-            { word: "heureux", meaning: "happy", category: "Rounded 'eu' & Silent 'x'", ipa: "/ø.ʁø/" },
-            { word: "sœur", meaning: "sister", category: "Ligature 'œu'", ipa: "/sœʁ/" },
-            { word: "boulangerie", meaning: "bakery", category: "Digraphs & Silent 'e'", ipa: "/bu.lɑ̃ʒ.ʁi/" },
-            { word: "papillon", meaning: "butterfly", category: "Liquid 'ill' & Nasal", ipa: "/pa.pi.jɔ̃/" },
-            { word: "bibliothèque", meaning: "library", category: "Accents & 'qu'", ipa: "/bi.bli.jɔ.tɛk/" },
-            { word: "automne", meaning: "autumn", category: "Digraph 'au' & Silent 'm'", ipa: "/o.tɔn/" },
-            { word: "parapluie", meaning: "umbrella", category: "Vowel Clusters", ipa: "/pa.ʁa.plɥi/" },
-            { word: "grenouille", meaning: "frog", category: "Digraph 'ouill'", ipa: "/ɡʁə.nuj/" },
-            { word: "feuille", meaning: "leaf, sheet", category: "Digraph 'euill'", ipa: "/fœj/" },
-            { word: "restaurant", meaning: "restaurant", category: "Nasal & Silent Final", ipa: "/ʁɛs.to.ʁɑ̃/" },
-            { word: "quelqu'un", meaning: "someone", category: "Nasal 'un' & 'qu'", ipa: "/kɛl.kœ̃/" },
-            { word: "magnifique", meaning: "magnificent", category: "Palatal 'gn' & 'qu'", ipa: "/ma.ɲi.fik/" },
-            { word: "rendez-vous", meaning: "appointment, meeting", category: "Silent Final Consonants", ipa: "/ʁɑ̃.de.vu/" }
-        ];
-
-        // =========================================================================
-        // 2. FRENCH GRAPHEME-TO-PHONEME (SOUND-GROUP) ENGINE
-        // =========================================================================
-        const VOWELS = new Set(['a','à','â','e','é','è','ê','ë','i','î','ï','o','ô','u','ù','û','ü','y','ÿ','œ','æ']);
-        const CONSONANTS = new Set(['b','c','ç','d','f','g','h','j','k','l','m','n','p','q','r','s','t','v','w','x','z']);
-
-        // Ordered longest-first phonetic grapheme rules
-        const PHONETIC_RULES = [
-            // Multi-letter liquid / vowel-liquid combinations
-            { pattern: "ouill", ipa: "/uj/", cat: "digraph", title: 'Cluster "ouill"', tip: 'Pronounced "ooy" as in "bouillabaisse" — "ou" /u/ followed by liquid "y" /j/.' },
-            { pattern: "euill", ipa: "/œj/", cat: "digraph", title: 'Cluster "euill"', tip: 'Open rounded "eu" /œ/ gliding into a "y" sound /j/.' },
-            { pattern: "œill",  ipa: "/œj/", cat: "digraph", title: 'Cluster "œill"', tip: 'Open rounded vowel /œ/ followed by liquid "y" /j/.' },
-            { pattern: "aill",  ipa: "/aj/", cat: "digraph", title: 'Cluster "aill"', tip: 'Bright "ah" /a/ followed by a "y" glide /j/ (like "eye").' },
-            { pattern: "eill",  ipa: "/ɛj/", cat: "digraph", title: 'Cluster "eill"', tip: 'Open "eh" /ɛ/ followed by a "y" glide /j/ (like "yay").' },
-
-            // Trigraphs & Nasal Vowel Combinations
-            { pattern: "eau", ipa: "/o/",  cat: "digraph", title: 'Trigraph "eau"', tip: 'Always pronounced as a pure, closed "o" /o/ (like "go", without gliding).' },
-            { pattern: "ain", ipa: "/ɛ̃/",  cat: "nasal",   title: 'Nasal "ain"', tip: 'Nasalized open "eh" sound /ɛ̃/ — air flows through both nose and mouth; do not pronounce the "n".' },
-            { pattern: "aim", ipa: "/ɛ̃/",  cat: "nasal",   title: 'Nasal "aim"', tip: 'Nasalized open "eh" /ɛ̃/ before b/p or at word end; the "m" is not pronounced.' },
-            { pattern: "ein", ipa: "/ɛ̃/",  cat: "nasal",   title: 'Nasal "ein"', tip: 'Nasalized open "eh" /ɛ̃/ — identical in sound to "in" and "ain".' },
-            { pattern: "oin", ipa: "/wɛ̃/", cat: "nasal",   title: 'Nasal "oin"', tip: 'Starts with a quick "w" glide /w/ immediately into nasal /ɛ̃/ ("wah-n").' },
-            { pattern: "ien", ipa: "/jɛ̃/", cat: "nasal",   title: 'Nasal "ien"', tip: 'Starts with a "y" glide /j/ into nasal /ɛ̃/ (as in "bien").' },
-            { pattern: "œu",  ipa: "/œ/",  cat: "digraph", title: 'Ligature "œu"', tip: 'Rounded front vowel /œ/ or /ø/ — shape lips for "o" while saying "eh".' },
-
-            // 2-Letter Nasal Vowels (checked contextually so they don't trigger before another vowel or double n/m)
-            { pattern: "an", ipa: "/ɑ̃/", cat: "nasal", title: 'Nasal "an"', nasal: true, tip: 'Deep nasal "ah" /ɑ̃/ — drop the jaw and resonate through the nose without touching tongue for "n".' },
-            { pattern: "am", ipa: "/ɑ̃/", cat: "nasal", title: 'Nasal "am"', nasal: true, tip: 'Deep nasal "ah" /ɑ̃/ (spelled "am" before p or b); the "m" is silent.' },
-            { pattern: "en", ipa: "/ɑ̃/", cat: "nasal", title: 'Nasal "en"', nasal: true, tip: 'Deep nasal "ah" /ɑ̃/ — in standard French, "en" and "an" share the exact same nasal sound.' },
-            { pattern: "em", ipa: "/ɑ̃/", cat: "nasal", title: 'Nasal "em"', nasal: true, tip: 'Deep nasal "ah" /ɑ̃/ before p or b; the "m" is not articulated.' },
-            { pattern: "on", ipa: "/ɔ̃/", cat: "nasal", title: 'Nasal "on"', nasal: true, tip: 'Rounded nasal "oh" /ɔ̃/ — round the lips tightly and let air resonate nasally.' },
-            { pattern: "om", ipa: "/ɔ̃/", cat: "nasal", title: 'Nasal "om"', nasal: true, tip: 'Rounded nasal "oh" /ɔ̃/ before p or b; do not close lips on the "m".' },
-            { pattern: "in", ipa: "/ɛ̃/", cat: "nasal", title: 'Nasal "in"', nasal: true, tip: 'Nasalized "eh" /ɛ̃/ — smile slightly while letting air pass through the nose.' },
-            { pattern: "im", ipa: "/ɛ̃/", cat: "nasal", title: 'Nasal "im"', nasal: true, tip: 'Nasalized "eh" /ɛ̃/ before p or b.' },
-            { pattern: "yn", ipa: "/ɛ̃/", cat: "nasal", title: 'Nasal "yn"', nasal: true, tip: 'Nasalized "eh" /ɛ̃/, identical to "in".' },
-            { pattern: "ym", ipa: "/ɛ̃/", cat: "nasal", title: 'Nasal "ym"', nasal: true, tip: 'Nasalized "eh" /ɛ̃/, identical to "im".' },
-            { pattern: "un", ipa: "/œ̃/", cat: "nasal", title: 'Nasal "un"', nasal: true, tip: 'Rounded nasal vowel /œ̃/ (often merged with /ɛ̃/ in modern Parisian French).' },
-            { pattern: "um", ipa: "/œ̃/", cat: "nasal", title: 'Nasal "um"', nasal: true, tip: 'Rounded nasal vowel /œ̃/ before p or b.' },
-
-            // Oral Vowel Digraphs
-            { pattern: "ou", ipa: "/u/",  cat: "digraph", title: 'Digraph "ou"', tip: 'Pure, rounded "oo" sound /u/ (like English "food", with tightly rounded lips).' },
-            { pattern: "où", ipa: "/u/",  cat: "digraph", title: 'Digraph "où"', tip: 'Pure "oo" sound /u/ — the grave accent distinguishes meaning without changing sound.' },
-            { pattern: "oi", ipa: "/wa/", cat: "digraph", title: 'Digraph "oi"', tip: 'Pronounced "wah" /wa/ — a quick "w" glide into a bright open "a".' },
-            { pattern: "au", ipa: "/o/",  cat: "digraph", title: 'Digraph "au"', tip: 'Pronounced as a closed "o" /o/ (like "go"), rarely open /ɔ/ before "r".' },
-            { pattern: "ai", ipa: "/ɛ/",  cat: "digraph", title: 'Digraph "ai"', tip: 'Pronounced like open "eh" /ɛ/ (as in "bed") or closed /e/ at verb endings.' },
-            { pattern: "ei", ipa: "/ɛ/",  cat: "digraph", title: 'Digraph "ei"', tip: 'Pronounced as an open "eh" /ɛ/ (as in "bet").' },
-            { pattern: "eu", ipa: "/ø/",  cat: "digraph", title: 'Digraph "eu"', tip: 'Rounded front vowel /ø/ or /œ/ — say "eh" while rounding your lips.' },
-            { pattern: "ui", ipa: "/ɥi/", cat: "digraph", title: 'Digraph "ui"', tip: 'French front-rounded glide /ɥ/ followed immediately by "ee" /i/ (as in "oui" vs "lui").' },
-
-            // Consonant Digraphs & Special Clusters
-            { pattern: "ch", ipa: "/ʃ/",  cat: "consonant_group", title: 'Digraph "ch"', tip: 'Soft "sh" sound /ʃ/ (as in English "shoe", never hard "ch" in native French words).' },
-            { pattern: "gn", ipa: "/ɲ/",  cat: "consonant_group", title: 'Digraph "gn"', tip: 'Palatal nasal /ɲ/ — like "ny" in "canyon" or Spanish "ñ".' },
-            { pattern: "ph", ipa: "/f/",  cat: "consonant_group", title: 'Digraph "ph"', tip: 'Pronounced as a crisp "f" /f/.' },
-            { pattern: "qu", ipa: "/k/",  cat: "consonant_group", title: 'Digraph "qu"', tip: 'Pronounced as a hard "k" /k/ — the "u" is almost always silent.' },
-            { pattern: "gu", ipa: "/ɡ/",  cat: "consonant_group", title: 'Digraph "gu"', tip: 'Before e/i/y, the silent "u" keeps the "g" hard /ɡ/ (as in "guitar").' },
-            { pattern: "th", ipa: "/t/",  cat: "consonant_group", title: 'Digraph "th"', tip: 'Always a clean, unaspirated "t" /t/ — French has no English "th" sound.' },
-            { pattern: "ss", ipa: "/s/",  cat: "consonant_group", title: 'Double "ss"', tip: 'Double "s" ensures a voiceless hiss /s/ between vowels (whereas single "s" becomes /z/).' },
-            { pattern: "ll", ipa: "/l/",  cat: "consonant_group", title: 'Double "ll"', tip: 'Usually a single clear /l/ (or /j/ after "i" as in "famille").' },
-            { pattern: "tt", ipa: "/t/",  cat: "consonant_group", title: 'Double "tt"', tip: 'Pronounced as a single crisp /t/.' },
-            { pattern: "nn", ipa: "/n/",  cat: "consonant_group", title: 'Double "nn"', tip: 'Pronounced as a single /n/ and prevents the preceding vowel from becoming nasal.' },
-            { pattern: "mm", ipa: "/m/",  cat: "consonant_group", title: 'Double "mm"', tip: 'Pronounced as a single /m/ and keeps the preceding vowel oral (non-nasal).' },
-            { pattern: "rr", ipa: "/ʁ/",  cat: "consonant_group", title: 'Double "rr"', tip: 'Uvular French "r" /ʁ/ articulated gently at the back of the throat.' },
-            { pattern: "pp", ipa: "/p/",  cat: "consonant_group", title: 'Double "pp"', tip: 'Pronounced as a single unaspirated /p/.' },
-            { pattern: "ff", ipa: "/f/",  cat: "consonant_group", title: 'Double "ff"', tip: 'Pronounced as a single /f/.' },
-            { pattern: "cc", ipa: "/ks/", cat: "consonant_group", title: 'Double "cc"', tip: 'Before e/i, pronounced /ks/ (as in "accent"); otherwise hard /k/.' }
-        ];
-
-        // Single-character fallback definitions
-        const SINGLE_CHAR_INFO = {
-            'a': { ipa: '/a/', cat: 'vowel', title: 'Vowel "a"', tip: 'Bright, open front "ah" /a/ (like "father", never like English "cat").' },
-            'à': { ipa: '/a/', cat: 'vowel', title: 'Vowel "à"', tip: 'Bright open "ah" /a/; the grave accent marks grammar without changing sound.' },
-            'â': { ipa: '/ɑ/', cat: 'vowel', title: 'Vowel "â"', tip: 'Slightly deeper back "ah" /ɑ/.' },
-            'e': { ipa: '/ə/', cat: 'vowel', title: 'Vowel "e"', tip: 'Neutral schwa /ə/ ("uh") in open syllables, or open /ɛ/ before double consonants.' },
-            'é': { ipa: '/e/', cat: 'vowel', title: 'Accent Aigu "é"', tip: 'Crisp, closed "ay" sound /e/ (like "café", without gliding into "ee").' },
-            'è': { ipa: '/ɛ/', cat: 'vowel', title: 'Accent Grave "è"', tip: 'Open "eh" sound /ɛ/ (like "bet").' },
-            'ê': { ipa: '/ɛ/', cat: 'vowel', title: 'Accent Circonflexe "ê"', tip: 'Open "eh" sound /ɛ/ (historically often marks a lost "s", as in "forêt").' },
-            'ë': { ipa: '/ɛ/', cat: 'vowel', title: 'Tréma "ë"', tip: 'Pronounced separately as /ɛ/ rather than blending with an adjacent vowel.' },
-            'i': { ipa: '/i/', cat: 'vowel', title: 'Vowel "i"', tip: 'Pure, bright "ee" sound /i/ (like "machine").' },
-            'î': { ipa: '/i/', cat: 'vowel', title: 'Vowel "î"', tip: 'Pure "ee" sound /i/.' },
-            'ï': { ipa: '/i/', cat: 'vowel', title: 'Tréma "ï"', tip: 'Pronounced separately as /i/ (as in "naïf" or "maïs").' },
-            'o': { ipa: '/ɔ/', cat: 'vowel', title: 'Vowel "o"', tip: 'Open /ɔ/ in closed syllables or closed /o/ at the end of a word.' },
-            'ô': { ipa: '/o/', cat: 'vowel', title: 'Vowel "ô"', tip: 'Always a closed, rounded "o" /o/ (like "go").' },
-            'u': { ipa: '/y/', cat: 'vowel', title: 'French "u"', tip: 'High front rounded /y/ — say "ee" /i/ while rounding your lips tightly like whistling.' },
-            'ù': { ipa: '/y/', cat: 'vowel', title: 'Vowel "ù"', tip: 'High front rounded /y/ (appears only in "où").' },
-            'û': { ipa: '/y/', cat: 'vowel', title: 'Vowel "û"', tip: 'High front rounded /y/.' },
-            'y': { ipa: '/i/', cat: 'vowel', title: 'Vowel "y"', tip: 'Pronounced like "ee" /i/ or as a "y" glide /j/ before another vowel.' },
-            'ç': { ipa: '/s/', cat: 'consonant_group', title: 'C-Cédille "ç"', tip: 'The cedilla softens "c" into an "s" sound /s/ before a, o, or u.' },
-            'c': { ipa: '/k/', cat: 'consonant', title: 'Consonant "c"', tip: 'Soft /s/ before e, i, y; hard /k/ before a, o, u or consonants.' },
-            'g': { ipa: '/ɡ/', cat: 'consonant', title: 'Consonant "g"', tip: 'Soft /ʒ/ (like "measure") before e, i, y; hard /ɡ/ before a, o, u.' },
-            'j': { ipa: '/ʒ/', cat: 'consonant', title: 'Consonant "j"', tip: 'Soft voiced "zh" sound /ʒ/ (like the "s" in English "vision").' },
-            'r': { ipa: '/ʁ/', cat: 'consonant', title: 'French "r"', tip: 'Voiced uvular fricative /ʁ/ produced gently at the back of the throat.' },
-            's': { ipa: '/s/', cat: 'consonant', title: 'Consonant "s"', tip: 'Voiceless /s/ at word start; voiced /z/ when sandwiched between two vowels.' },
-            'x': { ipa: '/ks/', cat: 'consonant', title: 'Consonant "x"', tip: 'Usually /ks/ or /ɡz/, and silent at the end of words (like "heureux").' }
+        let voiceState = {
+            preferredAccent: localStorage.getItem('phonofr_accent') || 'fr-CA', // Defaults to Canadian French
+            caVoice: null,
+            frVoice: null,
+            anyFrVoice: null,
+            activeVoice: null,
+            syllableTimer: null
         };
 
-        /**
-         * Parses a French word (or pipe-delimited string like "beau|coup") into
-         * structured sound-group tokens with IPA, category, and pronunciation guidance.
-         */
-        function tokenizeFrenchWord(rawWord) {
-            const hasManualPipes = rawWord.includes('|');
-            if (hasManualPipes) {
-                const parts = rawWord.split('|').map(p => p.trim()).filter(Boolean);
-                return parts.map((chunk, idx) => {
-                    const lower = chunk.toLowerCase();
-                    const matchedRule = PHONETIC_RULES.find(r => r.pattern === lower);
-                    if (matchedRule) {
-                        return {
-                            text: chunk,
-                            ipa: matchedRule.ipa,
-                            cat: matchedRule.cat,
-                            title: matchedRule.title,
-                            tip: matchedRule.tip,
-                            silent: false
-                        };
-                    }
-                    const isLastSilent = (idx === parts.length - 1) && /^(e|s|t|d|p|x|z)$/i.test(lower);
-                    return {
-                        text: chunk,
-                        ipa: isLastSilent ? '∅' : `[${lower}]`,
-                        cat: isLastSilent ? 'silent' : (VOWELS.has(lower[0]) ? 'vowel' : 'consonant'),
-                        title: isLastSilent ? `Silent "${chunk}"` : `Group "${chunk}"`,
-                        tip: isLastSilent
-                            ? `Silent ending "${chunk}" — typically not pronounced in French.`
-                            : `Custom sound group "${chunk}". Click "Hear Sound" to listen.`,
-                        silent: isLastSilent
-                    };
-                });
-            }
-
-            const tokens = [];
-            const len = rawWord.length;
-            let i = 0;
-
-            while (i < len) {
-                const ch = rawWord[i];
-                const lowerCh = ch.toLowerCase();
-
-                // Punctuation / hyphens / apostrophes
-                if (ch === '-' || ch === "'" || ch === '’' || ch === ' ') {
-                    tokens.push({
-                        text: ch,
-                        ipa: '·',
-                        cat: 'punctuation',
-                        title: 'Word Liaison / Separator',
-                        tip: 'Connects word parts smoothly without a glottal stop.',
-                        silent: false
-                    });
-                    i++;
-                    continue;
-                }
-
-                // Special "ill" after vowel or consonant (e.g., "famille", "papillon")
-                if (rawWord.slice(i, i + 3).toLowerCase() === 'ill' && i > 0) {
-                    const prevLower = rawWord[i - 1].toLowerCase();
-                    if (prevLower === 'i' || CONSONANTS.has(prevLower)) {
-                        tokens.push({
-                            text: rawWord.slice(i, i + 3),
-                            ipa: '/ij/',
-                            cat: 'consonant_group',
-                            title: 'Liquid "ill"',
-                            tip: 'Pronounced like "ee-y" /ij/ (as in "famille" or "papillon"). Note: exceptions like "ville" keep /l/.',
-                            silent: false
-                        });
-                        i += 3;
-                        continue;
-                    }
-                }
-
-                // Check multi-character PHONETIC_RULES
-                let matched = false;
-                for (const rule of PHONETIC_RULES) {
-                    const pLen = rule.pattern.length;
-                    const slice = rawWord.slice(i, i + pLen);
-                    if (slice.toLowerCase() === rule.pattern) {
-                        // If nasal rule, verify next char is NOT a vowel and NOT same nasal consonant (e.g., "ami", "bonne")
-                        if (rule.nasal) {
-                            const nextChar = (rawWord[i + pLen] || '').toLowerCase();
-                            const lastNasalChar = rule.pattern[pLen - 1];
-                            if (VOWELS.has(nextChar) || nextChar === lastNasalChar || (lastNasalChar === 'm' && nextChar === 'n')) {
-                                continue; // Not nasal! Let single letters handle it
-                            }
-                        }
-
-                        tokens.push({
-                            text: slice,
-                            ipa: rule.ipa,
-                            cat: rule.cat,
-                            title: rule.title,
-                            tip: rule.tip,
-                            silent: false
-                        });
-                        i += pLen;
-                        matched = true;
-                        break;
-                    }
-                }
-                if (matched) continue;
-
-                // Single character rules & silent letter detection
-                const isWordEnd = (i === len - 1) || (rawWord[i + 1] === '-' || rawWord[i + 1] === ' ');
-                const isPluralEnd = (i === len - 2) && rawWord[len - 1].toLowerCase() === 's';
-
-                // Silent 'h' (h muet / h aspiré)
-                if (lowerCh === 'h') {
-                    tokens.push({
-                        text: ch,
-                        ipa: '∅',
-                        cat: 'silent',
-                        title: 'Silent "h"',
-                        tip: 'The letter "h" is always silent in French! Pronounce the adjacent vowel directly.',
-                        silent: true
-                    });
-                    i++;
-                    continue;
-                }
-
-                // Silent final 'e' (e caduc) in multi-syllable words
-                if (lowerCh === 'e' && (isWordEnd || isPluralEnd) && len > 3) {
-                    tokens.push({
-                        text: ch,
-                        ipa: '∅',
-                        cat: 'silent',
-                        title: 'Silent Final "e"',
-                        tip: 'Unaccented final "e" is silent in standard French, though it signals that the preceding consonant IS pronounced.',
-                        silent: true
-                    });
-                    i++;
-                    continue;
-                }
-
-                // Silent final consonants (d, p, s, t, x, z) — CaReFuL consonants (c, r, f, l) are usually pronounced
-                if (isWordEnd && ['d', 'p', 's', 't', 'x', 'z'].includes(lowerCh) && len > 2) {
-                    tokens.push({
-                        text: ch,
-                        ipa: '∅',
-                        cat: 'silent',
-                        title: `Silent Final "${ch}"`,
-                        tip: `Final "${ch}" is normally silent in French (remember "CaReFuL" — C, R, F, L are usually pronounced at word ends).`,
-                        silent: true
-                    });
-                    i++;
-                    continue;
-                }
-
-                // Standard single vowel or consonant
-                const info = SINGLE_CHAR_INFO[lowerCh];
-                if (info) {
-                    // Contextual 'c', 'g', 's' refinement
-                    let ipa = info.ipa;
-                    let tip = info.tip;
-                    const nextLower = (rawWord[i + 1] || '').toLowerCase();
-                    const prevLower = (rawWord[i - 1] || '').toLowerCase();
-
-                    if (lowerCh === 'c' && ['e', 'i', 'y', 'é', 'è', 'ê'].includes(nextLower)) {
-                        ipa = '/s/';
-                        tip = 'Soft "c" /s/ because it is followed by e, i, or y.';
-                    } else if (lowerCh === 'g' && ['e', 'i', 'y', 'é', 'è', 'ê'].includes(nextLower)) {
-                        ipa = '/ʒ/';
-                        tip = 'Soft "g" /ʒ/ (like "measure") because it is followed by e, i, or y.';
-                    } else if (lowerCh === 's' && VOWELS.has(prevLower) && VOWELS.has(nextLower)) {
-                        ipa = '/z/';
-                        tip = 'Single "s" between two vowels is voiced like a buzzing "z" /z/.';
-                    }
-
-                    tokens.push({
-                        text: ch,
-                        ipa,
-                        cat: info.cat,
-                        title: info.title,
-                        tip,
-                        silent: false
-                    });
-                } else {
-                    tokens.push({
-                        text: ch,
-                        ipa: `/${lowerCh}/`,
-                        cat: VOWELS.has(lowerCh) ? 'vowel' : 'consonant',
-                        title: `Letter "${ch}"`,
-                        tip: `Standard French consonant "${ch}" /${lowerCh}/.`,
-                        silent: false
-                    });
-                }
-                i++;
-            }
-
-            return tokens;
+        function rankVoiceQuality(v) {
+            let score = 0;
+            const name = v.name.toLowerCase();
+            if (name.includes('natural') || name.includes('neural') || name.includes('online')) score += 10;
+            if (name.includes('google') || name.includes('microsoft') || name.includes('apple')) score += 5;
+            if (name.includes('amélie') || name.includes('amelie') || name.includes('chloé') || name.includes('nicolas') || name.includes('thomas')) score += 4;
+            return score;
         }
 
-        /**
-         * Groups grapheme tokens into approximate spoken syllables
-         */
-        function groupTokensIntoSyllables(tokens) {
-            const syllables = [];
-            let current = [];
-
-            const hasVowelSound = (toks) => toks.some(t =>
-                (t.cat === 'vowel' || t.cat === 'digraph' || t.cat === 'nasal') && !t.silent
-            );
-
-            for (let i = 0; i < tokens.length; i++) {
-                const tok = tokens[i];
-                if (tok.cat === 'punctuation') {
-                    if (current.length) {
-                        syllables.push(current);
-                        current = [];
-                    }
-                    syllables.push([tok]);
-                    continue;
-                }
-
-                current.push(tok);
-
-                // If current syllable already has a vowel nucleus, check if we should split before next onset
-                if (hasVowelSound(current) && i < tokens.length - 1) {
-                    const next = tokens[i + 1];
-                    const afterNext = tokens[i + 2];
-
-                    // If next is a single consonant followed by a vowel, split before that consonant (CV.CV rule)
-                    if ((next.cat === 'consonant' || next.cat === 'consonant_group') && afterNext &&
-                        (afterNext.cat === 'vowel' || afterNext.cat === 'digraph' || afterNext.cat === 'nasal')) {
-                        syllables.push(current);
-                        current = [];
-                    }
-                }
+        function loadFrenchVoices() {
+            if (!('speechSynthesis' in window)) {
+                updateVoiceStatusUI();
+                return;
             }
 
-            if (current.length) {
-                // Merge trailing silent-only cluster into previous syllable if possible
-                if (syllables.length > 0 && !hasVowelSound(current)) {
-                    syllables[syllables.length - 1].push(...current);
-                } else {
-                    syllables.push(current);
-                }
-            }
-
-            return syllables.map(group => {
-                const text = group.map(t => t.text).join('');
-                const ipaParts = group.filter(t => !t.silent && t.ipa !== '·').map(t => t.ipa.replace(/\//g, ''));
-                const dominant = group.find(t => t.cat === 'nasal' || t.cat === 'digraph') || group[0];
-                return {
-                    text,
-                    ipa: ipaParts.length ? `/${ipaParts.join('')}/` : '∅',
-                    cat: dominant.cat,
-                    title: `Syllable "${text}"`,
-                    tip: `Spoken syllable combining: ${group.map(t => `"${t.text}" (${t.ipa})`).join(' + ')}.`,
-                    silent: group.every(t => t.silent)
-                };
-            });
-        }
-
-        // =========================================================================
-        // 3. APPLICATION STATE & RENDERING
-        // =========================================================================
-        let state = {
-            words: [...CURATED_WORDS],
-            listName: "Curated Essentials",
-            currentIndex: 0,
-            selectedTokenIndex: 0,
-            breakdownMode: 'graphemes', // 'graphemes' | 'syllables'
-            showIpa: true,
-            showMeaning: true,
-            filterUnmastered: false,
-            masteredSet: new Set(JSON.parse(localStorage.getItem('phonofr_mastered') || '[]'))
-        };
-
-        const CATEGORY_STYLES = {
-            nasal: {
-                card: 'bg-rose-50/90 border-rose-200 text-rose-950 hover:border-rose-400',
-                selected: 'ring-2 ring-rose-500 border-rose-500 bg-rose-100/80',
-                ipa: 'text-rose-700 bg-rose-100/80',
-                badge: 'bg-rose-100 text-rose-800',
-                label: 'Nasal Vowel'
-            },
-            digraph: {
-                card: 'bg-amber-50/90 border-amber-200 text-amber-950 hover:border-amber-400',
-                selected: 'ring-2 ring-amber-500 border-amber-500 bg-amber-100/80',
-                ipa: 'text-amber-800 bg-amber-100/80',
-                badge: 'bg-amber-100 text-amber-800',
-                label: 'Vowel Digraph'
-            },
-            consonant_group: {
-                card: 'bg-indigo-50/90 border-indigo-200 text-indigo-950 hover:border-indigo-400',
-                selected: 'ring-2 ring-indigo-500 border-indigo-500 bg-indigo-100/80',
-                ipa: 'text-indigo-700 bg-indigo-100/80',
-                badge: 'bg-indigo-100 text-indigo-800',
-                label: 'Consonant Group'
-            },
-            vowel: {
-                card: 'bg-emerald-50/80 border-emerald-200 text-emerald-950 hover:border-emerald-400',
-                selected: 'ring-2 ring-emerald-500 border-emerald-500 bg-emerald-100/80',
-                ipa: 'text-emerald-700 bg-emerald-100/80',
-                badge: 'bg-emerald-100 text-emerald-800',
-                label: 'Pure Vowel'
-            },
-            consonant: {
-                card: 'bg-slate-50 border-slate-200 text-slate-900 hover:border-slate-400',
-                selected: 'ring-2 ring-slate-500 border-slate-500 bg-slate-100',
-                ipa: 'text-slate-600 bg-slate-200/70',
-                badge: 'bg-slate-200 text-slate-800',
-                label: 'Consonant'
-            },
-            silent: {
-                card: 'bg-stone-50/60 border-dashed border-stone-300 text-stone-400 hover:border-stone-400',
-                selected: 'ring-2 ring-stone-400 border-stone-400 bg-stone-100 text-stone-600',
-                ipa: 'text-stone-400 bg-stone-100',
-                badge: 'bg-stone-200 text-stone-600',
-                label: 'Silent Letter'
-            },
-            punctuation: {
-                card: 'bg-transparent border-transparent text-stone-400 px-1',
-                selected: 'text-stone-700',
-                ipa: 'text-stone-300',
-                badge: 'bg-stone-100 text-stone-600',
-                label: 'Separator'
-            }
-        };
-
-        function getActiveWordList() {
-            if (!state.filterUnmastered) return state.words;
-            const filtered = state.words.filter(w => !state.masteredSet.has(w.word.replace(/\|/g, '').toLowerCase()));
-            return filtered.length > 0 ? filtered : state.words;
-        }
-
-        function renderCurrentWord() {
-            const activeList = getActiveWordList();
-            if (activeList.length === 0) return;
-
-            if (state.currentIndex >= activeList.length) state.currentIndex = 0;
-            if (state.currentIndex < 0) state.currentIndex = activeList.length - 1;
-
-            const entry = activeList[state.currentIndex];
-            const rawWord = entry.word;
-            const cleanWord = rawWord.replace(/\|/g, '');
-            const hasManualPipes = rawWord.includes('|');
-
-            // Update Progress & Header Badges
-            document.getElementById('progressText').textContent = `Word ${state.currentIndex + 1} of ${activeList.length}`;
-            const pct = Math.round(((state.currentIndex + 1) / activeList.length) * 100);
-            document.getElementById('progressBar').style.width = `${pct}%`;
-            document.getElementById('listSourceBadge').textContent = state.listName;
-
-            // Update Mastered Counter & Button
-            const masteredCount = state.words.filter(w => state.masteredSet.has(w.word.replace(/\|/g, '').toLowerCase())).length;
-            document.getElementById('masteredCounter').textContent = `${masteredCount}/${state.words.length}`;
-
-            const isMastered = state.masteredSet.has(cleanWord.toLowerCase());
-            const btnMastered = document.getElementById('btnMastered');
-            const masteredLabel = document.getElementById('masteredBtnLabel');
-            if (isMastered) {
-                btnMastered.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold border border-emerald-300 bg-emerald-50 text-emerald-700 transition flex items-center gap-1.5';
-                masteredLabel.textContent = 'Mastered';
-            } else {
-                btnMastered.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-200 text-stone-600 hover:bg-stone-50 transition flex items-center gap-1.5';
-                masteredLabel.textContent = 'Mark Mastered';
-            }
-
-            // Main Word & Metadata
-            document.getElementById('mainWordDisplay').textContent = cleanWord;
-            document.getElementById('wordCategoryTag').textContent = entry.category || 'French Vocabulary';
-            document.getElementById('customOverrideTag').classList.toggle('hidden', !hasManualPipes);
-
-            // Tokenize into Graphemes or Syllables
-            const graphemeTokens = tokenizeFrenchWord(rawWord);
-            const displayTokens = state.breakdownMode === 'syllables'
-                ? groupTokensIntoSyllables(graphemeTokens)
-                : graphemeTokens;
-
-            // Synthesize IPA if not explicitly provided
-            const computedIpa = entry.ipa || ('/' + graphemeTokens
-                .filter(t => !t.silent && t.ipa !== '·')
-                .map(t => t.ipa.replace(/\//g, ''))
-                .join('') + '/');
-
-            const ipaEl = document.getElementById('fullIpaDisplay');
-            ipaEl.textContent = computedIpa;
-            ipaEl.classList.toggle('hidden', !state.showIpa);
-
-            const meaningEl = document.getElementById('meaningDisplay');
-            if (entry.meaning && state.showMeaning) {
-                meaningEl.textContent = `— ${entry.meaning}`;
-                meaningEl.classList.remove('hidden');
-            } else {
-                meaningEl.classList.add('hidden');
-            }
-
-            // Ensure selectedTokenIndex is valid & prefers a non-punctuation token
-            if (state.selectedTokenIndex >= displayTokens.length || displayTokens[state.selectedTokenIndex]?.cat === 'punctuation') {
-                const firstReal = displayTokens.findIndex(t => t.cat !== 'punctuation');
-                state.selectedTokenIndex = firstReal >= 0 ? firstReal : 0;
-            }
-
-            // Render Interactive Sound-Group Tiles
-            const container = document.getElementById('soundGroupsContainer');
-            container.innerHTML = '';
-
-            displayTokens.forEach((tok, idx) => {
-                const style = CATEGORY_STYLES[tok.cat] || CATEGORY_STYLES.consonant;
-                const isSelected = idx === state.selectedTokenIndex;
-
-                if (tok.cat === 'punctuation') {
-                    const sep = document.createElement('div');
-                    sep.className = 'flex items-center justify-center font-display font-bold text-2xl sm:text-3xl text-stone-300 px-0.5 select-none';
-                    sep.textContent = tok.text;
-                    container.appendChild(sep);
-                    return;
-                }
-
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.onclick = () => selectSoundGroup(idx, displayTokens);
-                btn.className = `tile-pop group relative flex flex-col items-center justify-between min-w-[68px] sm:min-w-[84px] px-3.5 sm:px-5 py-3 sm:py-4 rounded-2xl border-2 cursor-pointer select-none ${style.card} ${isSelected ? style.selected : ''}`;
-
-                // Top small label (Silent indicator or phonetic type dot)
-                const topRow = document.createElement('span');
-                topRow.className = 'text-[10px] font-bold uppercase tracking-wider opacity-70 mb-1';
-                topRow.textContent = tok.silent ? 'silent' : (tok.cat === 'nasal' ? 'nasal' : '');
-
-                // Grapheme / Syllable Text
-                const mainText = document.createElement('span');
-                mainText.className = `font-display font-extrabold text-2xl sm:text-4xl tracking-tight ${tok.silent ? 'line-through decoration-stone-300/80' : ''}`;
-                mainText.textContent = tok.text;
-
-                // IPA Pill at bottom
-                const ipaBadge = document.createElement('span');
-                ipaBadge.className = `mt-2 px-2 py-0.5 rounded-md font-mono text-xs sm:text-sm font-semibold ${style.ipa} ${state.showIpa ? '' : 'opacity-0'}`;
-                ipaBadge.textContent = tok.ipa;
-
-                btn.appendChild(topRow);
-                btn.appendChild(mainText);
-                btn.appendChild(ipaBadge);
-                container.appendChild(btn);
-            });
-
-            updatePhonemeInspector(displayTokens[state.selectedTokenIndex]);
-        }
-
-        function selectSoundGroup(index, tokens) {
-            state.selectedTokenIndex = index;
-            renderCurrentWord();
-            speakSelectedChunk();
-        }
-
-        function updatePhonemeInspector(token) {
-            if (!token) return;
-            const style = CATEGORY_STYLES[token.cat] || CATEGORY_STYLES.consonant;
-            const badge = document.getElementById('inspectorBadge');
-            badge.textContent = token.text;
-            badge.className = `w-12 h-12 rounded-xl font-display font-bold text-xl flex items-center justify-center shrink-0 ${style.badge}`;
-
-            document.getElementById('inspectorTitle').textContent = token.title;
-            document.getElementById('inspectorIpa').textContent = token.ipa;
-
-            const catEl = document.getElementById('inspectorCategory');
-            catEl.textContent = style.label;
-            catEl.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full ${style.badge}`;
-
-            document.getElementById('inspectorTip').textContent = token.tip;
-        }
-
-        // =========================================================================
-        // 4. WEB SPEECH API (FRENCH AUDIO PRONUNCIATION)
-        // =========================================================================
-        let frenchVoice = null;
-
-        function loadFrenchVoice() {
-            if (!('speechSynthesis' in window)) return;
             const voices = window.speechSynthesis.getVoices();
-            frenchVoice =
-                voices.find(v => v.lang === 'fr-FR' && (v.name.includes('Google') || v.name.includes('Thomas') || v.name.includes('Amélie') || v.name.includes('Natural'))) ||
-                voices.find(v => v.lang === 'fr-FR') ||
-                voices.find(v => v.lang.startsWith('fr'));
+            const sortBest = (list) => [...list].sort((a, b) => rankVoiceQuality(b) - rankVoiceQuality(a))[0] || null;
+
+            const caVoices = voices.filter(v =>
+                v.lang.toLowerCase().replace('_', '-') === 'fr-ca' ||
+                v.name.toLowerCase().includes('canada') ||
+                v.name.toLowerCase().includes('canadian') ||
+                v.name.toLowerCase().includes('amélie') ||
+                v.name.toLowerCase().includes('amelie')
+            );
+            const frVoices = voices.filter(v =>
+                v.lang.toLowerCase().replace('_', '-') === 'fr-fr' &&
+                !caVoices.includes(v)
+            );
+            const allFrVoices = voices.filter(v => v.lang.toLowerCase().startsWith('fr'));
+
+            voiceState.caVoice = sortBest(caVoices);
+            voiceState.frVoice = sortBest(frVoices);
+            voiceState.anyFrVoice = sortBest(allFrVoices);
+
+            resolveActiveVoice();
+        }
+
+        function resolveActiveVoice() {
+            if (voiceState.preferredAccent === 'fr-CA') {
+                voiceState.activeVoice = voiceState.caVoice || voiceState.frVoice || voiceState.anyFrVoice;
+            } else {
+                voiceState.activeVoice = voiceState.frVoice || voiceState.caVoice || voiceState.anyFrVoice;
+            }
+            updateAccentToggleButtons();
+            updateVoiceStatusUI();
+        }
+
+        function setPreferredAccent(accent) {
+            voiceState.preferredAccent = accent;
+            localStorage.setItem('phonofr_accent', accent);
+            resolveActiveVoice();
+            speakCurrentWord(1.0);
+        }
+
+        function updateAccentToggleButtons() {
+            const btnCA = document.getElementById('btnAccentCA');
+            const btnFR = document.getElementById('btnAccentFR');
+            if (!btnCA || !btnFR) return;
+
+            if (voiceState.preferredAccent === 'fr-CA') {
+                btnCA.className = 'px-2.5 py-1 rounded-lg bg-white text-indigo-700 shadow-2xs transition flex items-center gap-1';
+                btnFR.className = 'px-2.5 py-1 rounded-lg text-stone-600 hover:text-stone-900 transition flex items-center gap-1';
+            } else {
+                btnFR.className = 'px-2.5 py-1 rounded-lg bg-white text-indigo-700 shadow-2xs transition flex items-center gap-1';
+                btnCA.className = 'px-2.5 py-1 rounded-lg text-stone-600 hover:text-stone-900 transition flex items-center gap-1';
+            }
+        }
+
+        function updateVoiceStatusUI() {
+            const dot = document.getElementById('voiceStatusDot');
+            const textEl = document.getElementById('voiceStatusText');
+            if (!dot || !textEl) return;
+
+            if (!('speechSynthesis' in window)) {
+                dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+                textEl.textContent = 'Speech synthesis unavailable in this browser';
+                return;
+            }
+
+            const v = voiceState.activeVoice;
+            if (v) {
+                const isExactMatch = (voiceState.preferredAccent === 'fr-CA' && voiceState.caVoice) ||
+                                     (voiceState.preferredAccent === 'fr-FR' && voiceState.frVoice);
+                if (isExactMatch) {
+                    dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                    textEl.textContent = `Active Voice: ${v.name} (${v.lang})`;
+                } else {
+                    dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                    textEl.textContent = `${voiceState.preferredAccent} voice not installed on OS — using fallback: ${v.name} (${v.lang})`;
+                }
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                textEl.textContent = `Requesting ${voiceState.preferredAccent} system voice`;
+            }
         }
 
         if ('speechSynthesis' in window) {
-            loadFrenchVoice();
-            window.speechSynthesis.onvoiceschanged = loadFrenchVoice;
+            loadFrenchVoices();
+            window.speechSynthesis.onvoiceschanged = loadFrenchVoices;
         }
 
-        function speakFrenchText(text, rate = 1.0) {
+        function cancelAllSpeech() {
+            if (voiceState.syllableTimer) {
+                clearTimeout(voiceState.syllableTimer);
+                voiceState.syllableTimer = null;
+            }
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        function speakFrenchText(text, rate = 1.0, onEndCallback = null) {
             if (!('speechSynthesis' in window)) return;
             window.speechSynthesis.cancel();
 
             const utterance = new SpeechSynthesisUtterance(text);
-            utterance.lang = 'fr-FR';
-            if (frenchVoice) utterance.voice = frenchVoice;
+            if (voiceState.activeVoice) {
+                utterance.voice = voiceState.activeVoice;
+                utterance.lang = voiceState.activeVoice.lang;
+            } else {
+                utterance.lang = voiceState.preferredAccent;
+            }
             utterance.rate = rate;
             utterance.pitch = 1.0;
+
+            if (onEndCallback) {
+                utterance.onend = onEndCallback;
+                utterance.onerror = onEndCallback;
+            }
 
             window.speechSynthesis.speak(utterance);
         }
 
         function speakCurrentWord(rate = 1.0) {
+            cancelAllSpeech();
+            const activeList = getActiveWordList();
+            const entry = activeList[state.currentIndex];
+            if (!entry) return;
+            const cleanWord = entry.word.replace(/\|/g, '');
+            speakFrenchText(cleanWord, rate);
+        }
+
+        function speakSyllableBySyllable() {
+            cancelAllSpeech();
+            const activeList = getActiveWordList();
+            const entry = activeList[state.currentIndex];
+            if (!entry) return;
+
+            const graphemeTokens = tokenizeFrenchWord(entry.word);
+            const syllables = groupTokensIntoSyllables(graphemeTokens).filter(s => s.cat !== 'punctuation' && !s.silent);
+            if (syllables.length === 0) return;
+
+            let step = 0;
+            const speakNextSyllable = () => {
+                if (step >= syllables.length) return;
+                const syl = syllables[step];
+                step++;
+                speakFrenchText(syl.text, 0.55, () => {
+                    voiceState.syllableTimer = setTimeout(speakNextSyllable, 280);
+                });
+            };
+            speakNextSyllable();
+        }
+
+        function speakSelectedChunk() {
+            cancelAllSpeech();
             const activeList = getActiveWordList();
             const entry = activeList[state.currentIndex];
             if (!entry) return;
@@ -1475,7 +1062,7 @@
             } else if (e.key.toLowerCase() === 'r') {
                 randomWord();
             } else if (e.key.toLowerCase() === 's') {
-                speakCurrentWord(0.55);
+                speakCurrentWord(0.35);
             }
         });
 
